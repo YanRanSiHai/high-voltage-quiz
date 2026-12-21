@@ -105,7 +105,10 @@ try{favs=JSON.parse(localStorage.getItem(FAV_KEY)||'[]')}catch(e){}
 function saveFavs(){try{localStorage.setItem(FAV_KEY,JSON.stringify(favs))}catch(e){}}
 const ANS_KEY='gaoya-ans-v1';let savedAns={practice:{},fav:{}};
 try{savedAns={...savedAns,...JSON.parse(localStorage.getItem(ANS_KEY)||'{}')}}catch(e){}
-function restoreAnswers(){if(mode!=='practice'&&mode!=='fav')return;answers[mode]={};
+function restoreAnswers(){
+  if(mode==='exam'){answers.exam={};
+    QS.forEach((q,i)=>{const k=savedPos.examAns[q.n];if(k)answers.exam[i]=k});return}
+  if(mode!=='practice'&&mode!=='fav')return;answers[mode]={};
   QS.forEach((q,i)=>{const k=(savedAns[mode]||{})[q.n];if(k)answers[mode][i]=k})}
 function saveAnswer(q,k){if(mode!=='practice'&&mode!=='fav')return;
   savedAns[mode]=savedAns[mode]||{};savedAns[mode][q.n]=k;
@@ -114,17 +117,38 @@ const POS_KEY='gaoya-pos-v1';let savedPos={practice:0,memorize:0,fav:0};
 try{savedPos={...savedPos,...JSON.parse(localStorage.getItem(POS_KEY)||'{}')}}catch(e){}
 if(FILTERS.includes(savedPos.practiceFilter))practiceFilter=savedPos.practiceFilter;
 savedPos.practiceByFilter=savedPos.practiceByFilter||{};
+savedPos.qn=savedPos.qn||{};savedPos.qn.practice=savedPos.qn.practice||{};
+savedPos.examSet=Array.isArray(savedPos.examSet)?savedPos.examSet:[];
+savedPos.examAns=savedPos.examAns||{};
+let examRestore=savedPos.mode==='exam'&&savedPos.examSet.length>0;
+if(['practice','memorize','exam','fav'].includes(savedPos.mode))mode=savedPos.mode;
 function practiceIdx(){const v=savedPos.practiceByFilter[practiceFilter];
   return v!==undefined?v:(practiceFilter==='全部'?(savedPos.practice||0):0)}
-function savePos(){if(mode==='exam')return;savedPos[mode]=idx;
-  if(mode==='practice'){savedPos.practiceFilter=practiceFilter;savedPos.practiceByFilter[practiceFilter]=idx}
+function restoreIdx(){
+  const qn=mode==='practice'?savedPos.qn.practice[practiceFilter]:savedPos.qn[mode];
+  if(qn!==undefined&&qn!==null){const i=QS.findIndex(q=>q.n===qn);if(i>=0)return i}
+  const v=mode==='practice'?practiceIdx():(savedPos[mode]||0);
+  return Math.max(0,Math.min(v,Math.max(0,QS.length-1)))}
+function savePos(){savedPos.mode=mode;savedPos[mode]=idx;
+  const q=QS[idx];
+  if(mode==='practice'){savedPos.practiceFilter=practiceFilter;savedPos.practiceByFilter[practiceFilter]=idx;
+    if(q)savedPos.qn.practice[practiceFilter]=q.n}
+  else if(q)savedPos.qn[mode]=q.n;
+  else if(mode==='fav')savedPos.qn.fav=null;
+  if(mode==='exam'&&QS.length){savedPos.examSet=QS.map(x=>x.n);savedPos.examSubmitted=submitted;
+    savedPos.examAns={};QS.forEach((x,i)=>{if(answers.exam[i])savedPos.examAns[x.n]=answers.exam[i]})}
   try{localStorage.setItem(POS_KEY,JSON.stringify(savedPos))}catch(e){}}
+window.addEventListener('pagehide',savePos);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePos()});
 const $=id=>document.getElementById(id);
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function buildSet(){
   if(mode==='fav'){QS=QUESTIONS.filter(q=>favs.includes(q.n));return}
   if(mode==='practice'&&practiceFilter!=='全部'){
     QS=QUESTIONS.filter(q=>practiceFilter==='图片题'?q.img:q.type===practiceFilter);return}
+  if(mode==='exam'&&examRestore){const byN=new Map(QUESTIONS.map(q=>[q.n,q]));
+    const set=savedPos.examSet.map(n=>byN.get(n)).filter(Boolean);
+    if(set.length){QS=set;return}}
   if(mode!=='exam'||QUESTIONS.length<=EXAM_COUNT){QS=[...QUESTIONS];return}
   const judge=shuffle(QUESTIONS.filter(q=>q.type.includes('判断')));
   const single=shuffle(QUESTIONS.filter(q=>!q.type.includes('判断')));
@@ -152,7 +176,7 @@ function render(){
       '<button class="'+(practiceFilter===name?'cur':'')+'" data-t="'+name+'" style="padding:18px 0;font-size:16px">'+name+'<br><span style="color:#888;font-size:14px">'+c+' 题</span></button>').join('')+'</div>';
     $('card').querySelectorAll('button').forEach(b=>b.onclick=()=>{
       practiceFilter=b.dataset.t;typeOpen=false;answers.practice={};buildSet();restoreAnswers();
-      idx=Math.max(0,Math.min(practiceIdx(),QS.length-1));render()});
+      idx=restoreIdx();render()});
     $('prev').disabled=true;$('next').disabled=true;$('examNav').style.display='none';return;
   }
   if(boardOpen){
@@ -212,7 +236,9 @@ $('boardToggle').onclick=toggleBoard;
 $('clearBtn').onclick=async()=>{
   if(!await showConfirm('确定清空答题记录吗？','只清刷题的答题记录和刷到的位置，收藏的题目和记录都保留。','清空',true))return;
   savedAns.practice={};answers.practice={};answers.exam={};
-  savedPos={...savedPos,practice:0,memorize:0,practiceFilter:'全部',practiceByFilter:{}};practiceFilter='全部';if(mode==='practice'){buildSet();restoreAnswers()}
+  savedPos={...savedPos,practice:0,memorize:0,practiceFilter:'全部',practiceByFilter:{},
+    qn:{...savedPos.qn,practice:{},memorize:null,exam:null},examSet:[],examAns:{},examSubmitted:false};
+  practiceFilter='全部';if(mode==='practice'){buildSet();restoreAnswers()}
   if(mode!=='fav')idx=0;submitted=false;boardOpen=false;typeOpen=false;
   try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns));localStorage.setItem(POS_KEY,JSON.stringify(savedPos))}catch(e){}
   $('result').classList.remove('show');render();
@@ -226,28 +252,33 @@ function pick(k){
 function go(d,target){
   if(boardOpen||typeOpen||$('modalMask').classList.contains('show'))return;
   const n=(target!==undefined?target:idx+d);if(n<0||n>=QS.length)return;
+  idx=n;savePos();
   const c=$('card');c.classList.add('slide');
   c.style.transform='translateX('+(-d*108)+'%)';
-  setTimeout(()=>{idx=n;render();c.classList.remove('slide');
+  setTimeout(()=>{render();c.classList.remove('slide');
     c.style.transform='translateX('+(d*108)+'%)';
     void c.offsetWidth;c.classList.add('slide');c.style.transform=''},180);
 }
 $('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
 $('seg').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
   if(b.dataset.m===mode&&mode==='practice'){typeOpen=!typeOpen;boardOpen=false;render();return}
-  typeOpen=false;
-  mode=b.dataset.m;idx=(mode==='exam'?0:(mode==='practice'?practiceIdx():(savedPos[mode]||0)));if(mode==='exam')answers.exam={};submitted=false;boardOpen=false;$('result').classList.remove('show');
+  typeOpen=false;examRestore=false;
+  mode=b.dataset.m;if(mode==='exam'){answers.exam={};savedPos.examAns={};savedPos.examSubmitted=false}
+  submitted=false;boardOpen=false;$('result').classList.remove('show');
   $('seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-  $('pill').style.transform='translateX('+(i*100)+'%)';buildSet();idx=Math.max(0,Math.min(idx,QS.length-1));restoreAnswers();render();
+  $('pill').style.transform='translateX('+(i*100)+'%)';buildSet();
+  idx=mode==='exam'?0:restoreIdx();restoreAnswers();render();
 });
-$('submit').onclick=async()=>{
-  const left=QS.filter((_,i)=>!answers.exam[i]).length;
-  if(left&&!await showConfirm('还有 '+left+' 题没答','确定交卷吗？','交卷',false))return;
-  submitted=true;
+function showResult(){
   const right=QS.filter((q,i)=>answers.exam[i]===q.ans).length;
   const wrong=QS.map((q,i)=>answers.exam[i]===q.ans?null:q.n).filter(Boolean);
   $('result').innerHTML='<div>考试成绩</div><div class="score">'+right+' / '+QS.length+'</div><div>'+(wrong.length?'错题原题号：'+wrong.join('、')+'，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="location.reload()">换一套重考</button></div>';
-  $('result').classList.add('show');idx=0;render();window.scrollTo({top:0,behavior:'smooth'});
+  $('result').classList.add('show')}
+$('submit').onclick=async()=>{
+  const left=QS.filter((_,i)=>!answers.exam[i]).length;
+  if(left&&!await showConfirm('还有 '+left+' 题没答','确定交卷吗？','交卷',false))return;
+  submitted=true;showResult();
+  idx=0;render();window.scrollTo({top:0,behavior:'smooth'});
 };
 let tx=null,ty=null,dragDir=null;const card=$('card');
 card.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;dragDir=null},{passive:true});
@@ -264,5 +295,10 @@ card.addEventListener('touchend',e=>{if(tx===null)return;
   card.classList.add('slide');card.style.transform='';
   if(wasH&&Math.abs(dx)>110&&Math.abs(dx)>Math.abs(dy)*2)go(dx<0?1:-1)});
 document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
-buildSet();restoreAnswers();idx=Math.max(0,Math.min(practiceIdx(),QS.length-1));render();
+buildSet();restoreAnswers();idx=restoreIdx();
+if(mode==='exam'&&savedPos.examSubmitted){submitted=true;showResult()}
+examRestore=false;
+$('seg').querySelectorAll('button').forEach((b,i)=>{const on=b.dataset.m===mode;
+  b.classList.toggle('on',on);if(on)$('pill').style.transform='translateX('+(i*100)+'%)'});
+render();
 </script></body></html>
