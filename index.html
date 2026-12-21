@@ -244,10 +244,16 @@ $('clearBtn').onclick=async()=>{
   $('result').classList.remove('show');render();
 };
 $('bar').onclick=toggleBoard;
+let autoTimer=null;
 function pick(k){
   if(mode==='memorize'||submitted)return;
   if((mode==='practice'||mode==='fav')&&answers[mode][idx])return;
   answers[mode][idx]=k;saveAnswer(QS[idx],k);render();
+  clearTimeout(autoTimer);
+  const fromMode=mode,fromIdx=idx,fromN=QS[idx].n;
+  autoTimer=setTimeout(()=>{
+    if(mode===fromMode&&idx===fromIdx&&QS[idx]&&QS[idx].n===fromN)go(1);
+  },500);
 }
 function go(d,target){
   if(boardOpen||typeOpen||$('modalMask').classList.contains('show'))return;
