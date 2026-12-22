@@ -175,14 +175,23 @@ window.addEventListener('pagehide',savePos);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePos()});
 const $=id=>document.getElementById(id);
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-let optCache={};
+let optCache={},optVisitQn=null;
+let lastOptPos={};try{lastOptPos=JSON.parse(localStorage.getItem('gaoya-optpos-v1')||'{}')}catch(e){}
 function displayOpts(q){
   if(mode!=='exam'||q.type.includes('判断'))return q.opts.map(o=>({k:o.k,t:o.t,dk:o.k}));
   if(!optCache[q.n]){
-    const shuffled=shuffle(q.opts);
-    const pin=shuffled.filter(o=>o.t.includes('以上两种'));
-    const rest=shuffled.filter(o=>!o.t.includes('以上两种'));
-    optCache[q.n]=[...rest,...pin].map((o,i)=>({k:o.k,t:o.t,dk:'ABC'[i]}));
+    let opts=null;
+    for(let tries=0;tries<20;tries++){
+      const shuffled=shuffle(q.opts);
+      const pin=shuffled.filter(o=>o.t.includes('以上两种'));
+      const rest=shuffled.filter(o=>!o.t.includes('以上两种'));
+      opts=[...rest,...pin].map((o,i)=>({k:o.k,t:o.t,dk:'ABC'[i]}));
+      const pos=opts.find(o=>o.k===q.ans).dk;
+      if(pos!==lastOptPos[q.n])break;
+    }
+    optCache[q.n]=opts;
+    lastOptPos[q.n]=opts.find(o=>o.k===q.ans).dk;
+    try{localStorage.setItem('gaoya-optpos-v1',JSON.stringify(lastOptPos))}catch(e){}
   }
   return optCache[q.n];
 }
@@ -261,6 +270,7 @@ function render(){
   savePos();
   if(!QS.length){$('card').innerHTML='<div class="empty">'+(mode==='fav'?'还没收藏题目，点题目右上角收藏':(mode==='practice'&&practiceFilter==='错题'?'还没错题，刷题答错的会自动进这里':(mode==='practice'&&practiceFilter==='模拟错题'?'还没模拟错题，模拟交卷答错的会自动进这里':'题目还没塞进来')))+'</div>';$('pos').textContent='0/0';$('barFill').style.width='0%';$('prev').disabled=true;$('next').disabled=true;$('next').textContent='下一题';$('submit').style.display='none';return}
   const q=QS[idx],a=answers[mode][idx];
+  if(mode==='exam'&&optVisitQn!==q.n){delete optCache[q.n];optVisitQn=q.n}
   if(typeOpen){
     $('pos').textContent=(idx+1)+'/'+QS.length;
     $('barFill').style.width=((idx+1)/QS.length*100)+'%';
