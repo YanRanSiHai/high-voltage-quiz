@@ -161,6 +161,8 @@ function buildSet(){
 
 function fmtMath(t,esc){
   let s=esc?String(t):String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  s=s.replace(/／/g,'/').replace(/％/g,'%').replace(/＋/g,'+').replace(/－/g,'-').replace(/Ф/g,'Φ').replace(/!/g,'！');
+  let qi=0;s=s.replace(/"/g,()=>(qi++%2?'”':'“'));
   const F=(a,b)=>'<span class="frac"><span class="num">'+a+'</span><span class="den">'+b+'</span></span>';
   s=s.replace(/(\d+(?:\.\d+)?)\/\(([^()]+)\)/g,(m,a,b)=>F(a,b));
   s=s.replace(/次\/分/g,F('次','分'));
@@ -182,6 +184,7 @@ function fmtMath(t,esc){
   s=s.replace(/,/g,'，').replace(/;/g,'；').replace(/:/g,'：');
   s=s.replace(/\( ?\)/g,'（）').replace(/〉/g,'&gt;');
   s=s.replace(/＝/g,'=');
+  s=s.replace(/\(([^()]*[\u4e00-\u9fff][^()]*)\)/g,'（$1）');
   return s;
 }
 function highlightExp(q){
