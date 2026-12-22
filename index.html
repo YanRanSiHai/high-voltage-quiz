@@ -137,8 +137,8 @@ try{examRecords=JSON.parse(localStorage.getItem(REC_KEY)||'[]')}catch(e){}
 function fmtDur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;
   return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')}
 function tickTimer(){const el=document.getElementById('examTimer');if(!el)return;
-  if(mode!=='exam'||!examStart){el.style.display='none';return}
-  el.style.display='';const sec=submitted&&savedPos.examDur!=null?savedPos.examDur:(Date.now()-examStart)/1000;
+  if(mode!=='exam'){el.style.display='none';return}
+  el.style.display='';const sec=submitted&&savedPos.examDur!=null?savedPos.examDur:(examStart?(Date.now()-examStart)/1000:0);
   el.textContent='⏱ '+fmtDur(sec)}
 setInterval(tickTimer,500);
 if(['practice','memorize','exam','fav'].includes(savedPos.mode))mode=savedPos.mode;
@@ -177,7 +177,7 @@ function buildSet(){
   const judge=shuffle(QUESTIONS.filter(q=>q.type.includes('判断')));
   const single=shuffle(QUESTIONS.filter(q=>!q.type.includes('判断')));
   QS=shuffle([...judge.slice(0,EXAM_COUNT/2),...single.slice(0,EXAM_COUNT/2)]);
-  examStart=Date.now();savedPos.examStart=examStart;savedPos.examDur=null;
+  examStart=null;savedPos.examStart=null;savedPos.examDur=null;
 }
 
 function fmtMath(t,esc){
@@ -326,6 +326,7 @@ let autoTimer=null;
 function pick(k){
   if(mode==='memorize'||submitted)return;
   if((mode==='practice'||mode==='fav'||mode==='exam')&&answers[mode][idx]&&!(mode==='practice'&&(practiceFilter==='错题'||practiceFilter==='模拟错题')))return;
+  if(mode==='exam'&&!examStart){examStart=Date.now();savedPos.examStart=examStart}
   answers[mode][idx]=k;saveAnswer(QS[idx],k);render();
   clearTimeout(autoTimer);
   const fromMode=mode,fromIdx=idx,fromN=QS[idx].n;
