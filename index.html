@@ -26,7 +26,9 @@ h1{font-size:24px;margin:0 0 4px}
 .qtype{display:inline-flex;align-items:center;height:30px;border:1px solid #e5e5e5;border-radius:999px;padding:0 12px;font-size:14px;line-height:1;color:#666;margin:0 0 14px}
 .stem{font-size:15px;line-height:1.5;font-weight:600;margin:0 0 16px}
 .sqrt .rad{border-top:1.5px solid currentColor;padding:0 1px}sub{font-size:.72em}.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 2px;line-height:1.15;font-size:.92em}.frac .num{padding:0 4px}.frac .den{padding:0 4px;border-top:1.5px solid currentColor}
-.card img{width:100%;border-radius:16px;margin:0 0 16px;display:block}
+.card img{width:100%;max-height:32vh;object-fit:contain;border-radius:16px;margin:0 0 16px;display:block;cursor:zoom-in;background:#fff}
+.imgzoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:60;padding:12px;cursor:zoom-out}
+.imgzoom.show{display:flex}.imgzoom img{max-width:100%;max-height:100%;border-radius:12px}
 .opt{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:1px solid #e5e5e5;background:#fff;border-radius:16px;padding:13px 14px;margin:0 0 10px;font-size:15px;cursor:pointer;color:#111}
 .opt .k{flex:0 0 32px;height:32px;border-radius:50%;border:1px solid #ddd;display:flex;align-items:center;justify-content:center;font-weight:600}
 .opt.sel{border-color:#111}.opt.sel .k{background:#111;color:#fff;border-color:#111}
@@ -84,6 +86,7 @@ h1{font-size:24px;margin:0 0 4px}
 <div class="nav"><button id="prev">上一题</button><button id="next" class="primary">下一题</button></div>
 
 </div>
+<div class="imgzoom" id="imgZoom"><img id="imgZoomImg" alt="题目图片放大"></div>
 <div class="modal-mask" id="modalMask"><div class="modal">
 <h2 id="modalTitle"></h2><p id="modalDesc"></p>
 <div class="row"><button id="modalCancel">取消</button><button id="modalOk"></button></div>
@@ -303,7 +306,7 @@ function render(){
   $('barFill').style.width=((idx+1)/QS.length*100)+'%';
   const isFav=favs.includes(q.n);
   let h='<div class="cardhead"><div class="qtype">'+q.type+'</div><button class="favbtn'+(isFav?' on':'')+'" id="favBtn">'+(isFav?'★ 已收藏':'☆ 收藏')+'</button></div><p class="stem">'+fmtMath(q.stem)+'</p>';
-  if(q.img)h+='<img src="'+q.img+'" alt="题目图片">';
+  if(q.img)h+='<img class="qimg" src="'+q.img+'" alt="题目图片">';
   const showRight=mode==='memorize'||submitted||((mode==='practice'||mode==='fav'||mode==='exam')&&a);
   displayOpts(q).forEach(o=>{
     let cls='opt';
@@ -316,6 +319,7 @@ function render(){
   h+='<div class="exp'+(showExp?' show':'')+'"><b>正确答案：'+displayOpts(q).find(o=>o.k===q.ans).dk+'</b><br>'+highlightExp(q)+'</div>';
   $('card').innerHTML=h;
   $('card').querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(b.dataset.k));
+  const qi=$('card').querySelector('.qimg');if(qi)qi.onclick=()=>{$('imgZoomImg').src=qi.src;$('imgZoom').classList.add('show')};
   const fb=$('favBtn');if(fb)fb.onclick=()=>{
     if(favs.includes(q.n))favs=favs.filter(n=>n!==q.n);else favs.push(q.n);
     saveFavs();
@@ -339,6 +343,7 @@ function showConfirm(title,desc,okText,danger){
 }
 function toggleBoard(){if(!QS.length)return;boardOpen=!boardOpen;render()}
 $('boardToggle').onclick=toggleBoard;
+$('imgZoom').onclick=()=>$('imgZoom').classList.remove('show');
 $('clearBtn').onclick=async()=>{
   if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录和刷到的位置，收藏的题目和记录都保留。'+(mode==='exam'?'模拟会重新抽一套。':''),'清空',true))return;
   savedAns.practice={};savedAns.examWrong={};savedAns.examSeen={};savedAns.examWrongCount={};answers.practice={};answers.exam={};
