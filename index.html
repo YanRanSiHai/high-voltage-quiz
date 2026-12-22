@@ -79,7 +79,7 @@ h1{font-size:24px;margin:0 0 4px}
 <button data-m="practice" class="on">刷题</button><button data-m="memorize">背题</button><button data-m="exam">模拟</button><button data-m="fav">收藏</button></div>
 <div class="result" id="result"></div>
 <div class="bar" id="bar"><i id="barFill"></i></div>
-<div class="meta"><button id="boardToggle" class="capsule"><span id="pos"></span><span style="font-size:11px;color:#888">▾</span></button><button id="clearBtn" class="clearbtn">清空</button></div>
+<div class="meta"><button id="boardToggle" class="capsule"><span id="pos"></span><span style="font-size:11px;color:#888">▾</span></button><span id="examTimer" class="capsule" style="display:none"></span><button id="clearBtn" class="clearbtn">清空</button></div>
 <div class="board" id="board"><div class="grid" id="boardGrid"></div></div>
 <div class="card" id="card"></div>
 <div class="nav"><button id="prev">上一题</button><button id="next" class="primary">下一题</button></div>
@@ -131,6 +131,16 @@ if(savedPos.examSubmitted&&savedPos.examAns){savedAns.examWrong=savedAns.examWro
   QUESTIONS.forEach(q=>{const k=savedPos.examAns[q.n];if(k&&k!==q.ans&&!savedAns.examWrong[q.n]){savedAns.examWrong[q.n]=1;mig=true}});
   if(mig)try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}}
 let examRestore=savedPos.mode==='exam'&&savedPos.examSet.length>0;
+let examStart=savedPos.examStart||null;
+const REC_KEY='gaoya-exam-records-v1';let examRecords=[];
+try{examRecords=JSON.parse(localStorage.getItem(REC_KEY)||'[]')}catch(e){}
+function fmtDur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;
+  return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')}
+function tickTimer(){const el=document.getElementById('examTimer');if(!el)return;
+  if(mode!=='exam'||!examStart){el.style.display='none';return}
+  el.style.display='';const sec=submitted&&savedPos.examDur!=null?savedPos.examDur:(Date.now()-examStart)/1000;
+  el.textContent='⏱ '+fmtDur(sec)}
+setInterval(tickTimer,500);
 if(['practice','memorize','exam','fav'].includes(savedPos.mode))mode=savedPos.mode;
 function practiceIdx(){const v=savedPos.practiceByFilter[practiceFilter];
   return v!==undefined?v:(practiceFilter==='全部'?(savedPos.practice||0):0)}
@@ -167,6 +177,7 @@ function buildSet(){
   const judge=shuffle(QUESTIONS.filter(q=>q.type.includes('判断')));
   const single=shuffle(QUESTIONS.filter(q=>!q.type.includes('判断')));
   QS=shuffle([...judge.slice(0,EXAM_COUNT/2),...single.slice(0,EXAM_COUNT/2)]);
+  examStart=Date.now();savedPos.examStart=examStart;savedPos.examDur=null;
 }
 
 function fmtMath(t,esc){
@@ -226,8 +237,14 @@ function render(){
     $('pos').textContent=(idx+1)+'/'+QS.length;
     $('barFill').style.width=((idx+1)/QS.length*100)+'%';
     const wc=QUESTIONS.filter(isExamWrong).length;
+    const recs=examRecords.slice(0,10).map(r=>{const d=new Date(r.t);
+      const ds=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+' '
+        +String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      return '<div style="display:flex;justify-content:space-between;padding:12px 4px;border-bottom:1px solid #eee;font-size:15px"><span>'+ds+'</span><span>'+r.score+' / '+r.total+' 分</span><span>⏱ '+fmtDur(r.dur)+'</span></div>'}).join('');
     $('card').innerHTML='<div class="boardgrid" style="grid-template-columns:1fr 1fr">'
-      +'<button data-a="wrong" style="padding:18px 0;font-size:16px;grid-column:span 2">错题<br><span style="color:#888;font-size:14px">'+wc+' 题</span></button></div>';
+      +'<button data-a="wrong" style="padding:18px 0;font-size:16px;grid-column:span 2">错题<br><span style="color:#888;font-size:14px">'+wc+' 题</span></button></div>'
+      +'<div style="margin-top:20px;font-size:16px;font-weight:600">模拟记录</div>'
+      +(recs||'<div style="color:#888;padding:12px 4px;font-size:15px">还没模拟记录，交卷后自动记在这里</div>');
     $('card').querySelectorAll('button').forEach(b=>b.onclick=()=>{
       examMenuOpen=false;
       if(b.dataset.a==='wrong'){mode='practice';practiceFilter='模拟错题';submitted=false;
@@ -278,7 +295,7 @@ function render(){
     render()};
   $('prev').disabled=idx===0;$('next').disabled=idx===QS.length-1;
   $('next').textContent=idx===QS.length-1?'最后一题':'下一题';
-  $('examNav').style.display=(mode==='exam'&&!submitted)?'flex':'none';
+  $('examNav').style.display=(mode==='exam'&&!submitted)?'flex':'none';tickTimer();
 }
 
 
@@ -340,7 +357,8 @@ $('seg').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
 function showResult(){
   const right=QS.filter((q,i)=>answers.exam[i]===q.ans).length;
   const wrong=QS.map((q,i)=>answers.exam[i]===q.ans?null:q.n).filter(Boolean);
-  $('result').innerHTML='<div>考试成绩</div><div class="score">'+right+' / '+QS.length+'</div><div>'+(wrong.length?'错题原题号：'+wrong.join('、')+'，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="location.reload()">换一套重考</button></div>';
+  $('result').innerHTML='<div>考试成绩</div><div class="score">'+right+' / '+QS.length+'</div>'
+    +(savedPos.examDur!=null?'<div>用时 '+fmtDur(savedPos.examDur)+'</div>':'')+'<div>'+(wrong.length?'错题原题号：'+wrong.join('、')+'，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="location.reload()">换一套重考</button></div>';
   $('result').classList.add('show')}
 $('submit').onclick=async()=>{
   const left=QS.filter((_,i)=>!answers.exam[i]).length;
@@ -349,6 +367,10 @@ $('submit').onclick=async()=>{
   QS.forEach((q,i)=>{const k=answers.exam[i];if(!k)return;
     if(k!==q.ans)savedAns.examWrong[q.n]=1;else delete savedAns.examWrong[q.n]});
   try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}
+  const dur=examStart?Math.round((Date.now()-examStart)/1000):0;savedPos.examDur=dur;
+  const right=QS.filter((q,i)=>answers.exam[i]===q.ans).length;
+  examRecords.unshift({t:Date.now(),dur,score:right,total:QS.length});examRecords=examRecords.slice(0,50);
+  try{localStorage.setItem(REC_KEY,JSON.stringify(examRecords))}catch(e){}
   submitted=true;showResult();
   idx=0;render();window.scrollTo({top:0,behavior:'smooth'});
 };
