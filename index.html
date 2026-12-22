@@ -198,14 +198,25 @@ function buildSet(){optCache={};
     const set=savedPos.examSet.map(n=>byN.get(n)).filter(Boolean);
     if(set.length){QS=set;return}}
   if(mode!=='exam'||QUESTIONS.length<=EXAM_COUNT){QS=[...QUESTIONS];return}
-  const weight=q=>{const seen=(savedAns.examSeen||{})[q.n]||0;
-    const wrong=(savedAns.examWrongCount||{})[q.n]||0;
-    return 1+(seen?0:3)+wrong*8+(isWrong(q)?2:0)};
-  const pickWeighted=(pool,count)=>pool
-    .map(q=>({q,key:Math.pow(Math.random(),1/weight(q))}))
-    .sort((a,b)=>b.key-a.key).slice(0,count).map(x=>x.q);
-  const judge=pickWeighted(QUESTIONS.filter(q=>q.type.includes('判断')),EXAM_COUNT/2);
-  const single=pickWeighted(QUESTIONS.filter(q=>!q.type.includes('判断')),EXAM_COUNT/2);
+  const isUnseen=q=>!((savedAns.examSeen||{})[q.n])&&!((savedAns.practice||{})[q.n]);
+  const isWrongEver=q=>!!((savedAns.examWrong||{})[q.n])||((savedAns.examWrongCount||{})[q.n]>0)||isWrong(q);
+  const pickQuota=(pool,count)=>{
+    const wrongTarget=Math.round(count*0.3);
+    const wrongPool=pool.filter(isWrongEver)
+      .map(q=>({q,key:Math.pow(Math.random(),1/(1+((savedAns.examWrongCount||{})[q.n]||0)*4))}))
+      .sort((a,b)=>b.key-a.key).map(x=>x.q);
+    const unseenPool=shuffle(pool.filter(isUnseen));
+    const picked=[...unseenPool.slice(0,count-wrongTarget),...wrongPool.slice(0,wrongTarget)];
+    if(picked.length<count){
+      const used=new Set(picked.map(q=>q.n));
+      const rest=pool.filter(q=>!used.has(q.n));
+      const fill=[...shuffle(rest.filter(isUnseen)),...shuffle(rest.filter(q=>!isUnseen(q)))];
+      picked.push(...fill.slice(0,count-picked.length));
+    }
+    return picked;
+  };
+  const judge=pickQuota(QUESTIONS.filter(q=>q.type.includes('判断')),EXAM_COUNT/2);
+  const single=pickQuota(QUESTIONS.filter(q=>!q.type.includes('判断')),EXAM_COUNT/2);
   QS=shuffle([...judge,...single]);
   examStart=null;savedPos.examStart=null;savedPos.examDur=null;
 }
