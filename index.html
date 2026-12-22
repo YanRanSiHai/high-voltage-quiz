@@ -23,6 +23,7 @@ h1{font-size:24px;margin:0 0 4px}
 .cardhead .qtype{margin:0}
 .favbtn{border:1px solid #e5e5e5;background:#fff;border-radius:999px;padding:0 12px;height:30px;display:inline-flex;align-items:center;font-size:14px;line-height:1;color:#666;cursor:pointer}
 .favbtn.on{color:#e5484d;border-color:#e5484d;font-weight:700}
+.headbtns{display:flex;gap:8px}.hidebtn.on{color:#111;border-color:#111;font-weight:700}
 .qtype{display:inline-flex;align-items:center;height:30px;border:1px solid #e5e5e5;border-radius:999px;padding:0 12px;font-size:14px;line-height:1;color:#666;margin:0 0 14px}
 .stem{font-size:15px;line-height:1.5;font-weight:600;margin:0 0 16px}
 .sqrt .rad{border-top:1.5px solid currentColor;padding:0 1px}sub{font-size:.72em}.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 2px;line-height:1.15;font-size:.92em}.frac .num{padding:0 4px}.frac .den{padding:0 4px;border-top:1.5px solid currentColor}
@@ -105,6 +106,10 @@ const answers={exam:{},practice:{},memorize:{},fav:{}};
 const FAV_KEY='gaoya-fav-v1';let favs=[];
 try{favs=JSON.parse(localStorage.getItem(FAV_KEY)||'[]')}catch(e){}
 function saveFavs(){try{localStorage.setItem(FAV_KEY,JSON.stringify(favs))}catch(e){}}
+const HIDE_KEY='gaoya-hidden-v1';let hiddenQs=[];
+try{hiddenQs=JSON.parse(localStorage.getItem(HIDE_KEY)||'[]')}catch(e){}
+function saveHidden(){try{localStorage.setItem(HIDE_KEY,JSON.stringify(hiddenQs))}catch(e){}}
+const isHidden=q=>hiddenQs.includes(q.n);
 const ANS_KEY='gaoya-ans-v1';let savedAns={practice:{},fav:{},examWrong:{},examSeen:{},examWrongCount:{}};
 try{savedAns={...savedAns,...JSON.parse(localStorage.getItem(ANS_KEY)||'{}')}}catch(e){}
 function restoreAnswers(){
@@ -224,8 +229,8 @@ function buildSet(){optCache={};
     }
     return picked;
   };
-  const judge=pickQuota(QUESTIONS.filter(q=>q.type.includes('判断')),EXAM_COUNT/2);
-  const single=pickQuota(QUESTIONS.filter(q=>!q.type.includes('判断')),EXAM_COUNT/2);
+  const judge=pickQuota(QUESTIONS.filter(q=>!isHidden(q)&&q.type.includes('判断')),EXAM_COUNT/2);
+  const single=pickQuota(QUESTIONS.filter(q=>!isHidden(q)&&!q.type.includes('判断')),EXAM_COUNT/2);
   const all=[...judge,...single];
   const wrongFirst=shuffle(all.filter(isWrongEver));
   const unseenNext=shuffle(all.filter(q=>!isWrongEver(q)&&isUnseen(q)));
@@ -270,8 +275,10 @@ function highlightExp(q){
   });
   return fmtMath(s,true);
 }
+function syncSeg(){$('seg').querySelectorAll('button').forEach((b,i)=>{const on=b.dataset.m===mode;
+  b.classList.toggle('on',on);if(on)$('pill').style.transform='translateX('+(i*100)+'%)'})}
 function render(){
-  savePos();
+  syncSeg();savePos();
   if(!QS.length){$('card').innerHTML='<div class="empty">'+(mode==='fav'?'还没收藏题目，点题目右上角收藏':(mode==='practice'&&practiceFilter==='错题'?'还没错题，刷题答错的会自动进这里':(mode==='practice'&&practiceFilter==='模拟错题'?'还没模拟错题，模拟交卷答错的会自动进这里':'题目还没塞进来')))+'</div>';$('pos').textContent='0/0';$('barFill').style.width='0%';$('prev').disabled=true;$('next').disabled=true;$('next').textContent='下一题';$('submit').style.display='none';return}
   const q=QS[idx],a=answers[mode][idx];
   if(mode==='exam'&&optVisitQn!==q.n){delete optCache[q.n];optVisitQn=q.n}
@@ -330,7 +337,8 @@ function render(){
   $('pos').textContent=(idx+1)+'/'+QS.length;
   $('barFill').style.width=((idx+1)/QS.length*100)+'%';
   const isFav=favs.includes(q.n);
-  let h='<div class="cardhead"><div class="qtype">'+q.type+'</div><button class="favbtn'+(isFav?' on':'')+'" id="favBtn">'+(isFav?'★ 已收藏':'☆ 收藏')+'</button></div><p class="stem">'+fmtMath(q.stem)+'</p>';
+  const isHid=isHidden(q);
+  let h='<div class="cardhead"><div class="qtype">'+q.type+'</div><div class="headbtns"><button class="favbtn hidebtn'+(isHid?' on':'')+'" id="hideBtn">'+(isHid?'已隐藏':'不再出现')+'</button><button class="favbtn'+(isFav?' on':'')+'" id="favBtn">'+(isFav?'★ 已收藏':'☆ 收藏')+'</button></div></div><p class="stem">'+fmtMath(q.stem)+'</p>';
   if(q.img)h+='<img class="qimg" src="'+q.img+'" alt="题目图片">';
   const showRight=mode==='memorize'||submitted||((mode==='practice'||mode==='fav'||mode==='exam')&&a);
   displayOpts(q).forEach(o=>{
@@ -350,6 +358,10 @@ function render(){
     saveFavs();
     if(mode==='fav'){buildSet();if(idx>=QS.length)idx=Math.max(0,QS.length-1)}
     render()};
+  const hb=$('hideBtn');if(hb)hb.onclick=()=>{
+    if(hiddenQs.includes(q.n)){hiddenQs=hiddenQs.filter(n=>n!==q.n);saveHidden();render();return}
+    hiddenQs.push(q.n);saveHidden();
+    if(idx<QS.length-1)go(1);else render()};
   $('prev').disabled=idx===0;$('next').disabled=idx===QS.length-1;
   $('next').textContent=idx===QS.length-1?'最后一题':'下一题';
   $('submit').style.display=(mode==='exam'&&!submitted)?'':'none';tickTimer();
@@ -370,8 +382,8 @@ function toggleBoard(){if(!QS.length)return;boardOpen=!boardOpen;render()}
 $('boardToggle').onclick=toggleBoard;
 $('imgZoom').onclick=()=>$('imgZoom').classList.remove('show');
 $('clearBtn').onclick=async()=>{
-  if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录和刷到的位置，收藏的题目和记录都保留。'+(mode==='exam'?'模拟会重新抽一套。':''),'清空',true))return;
-  savedAns.practice={};savedAns.examWrong={};savedAns.examSeen={};savedAns.examWrongCount={};answers.practice={};answers.exam={};
+  if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录、刷到的位置和不再出现的题，收藏的题目和记录都保留。'+(mode==='exam'?'模拟会重新抽一套。':''),'清空',true))return;
+  savedAns.practice={};savedAns.examWrong={};savedAns.examSeen={};savedAns.examWrongCount={};answers.practice={};answers.exam={};hiddenQs=[];saveHidden();
   savedPos={...savedPos,practice:0,memorize:0,practiceFilter:'全部',practiceByFilter:{},
     qn:{...savedPos.qn,practice:{},memorize:null,exam:null},examSet:[],examAns:{},examSubmitted:false,examStart:null,examDur:null};examStart=null;
   practiceFilter='全部';if(mode==='practice'){buildSet();restoreAnswers()}
