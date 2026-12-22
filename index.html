@@ -360,12 +360,16 @@ $('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
 $('seg').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
   if(b.dataset.m===mode&&mode==='practice'){typeOpen=!typeOpen;boardOpen=false;render();return}
   if(b.dataset.m===mode&&mode==='exam'){examMenuOpen=!examMenuOpen;boardOpen=false;render();return}
-  typeOpen=false;examMenuOpen=false;examRestore=false;
-  mode=b.dataset.m;if(mode==='exam'){answers.exam={};savedPos.examAns={};savedPos.examSubmitted=false}
-  submitted=false;boardOpen=false;$('result').classList.remove('show');
+  typeOpen=false;examMenuOpen=false;
+  mode=b.dataset.m;
+  examRestore=mode==='exam'&&savedPos.examSet.length>0;
+  submitted=examRestore&&!!savedPos.examSubmitted;
+  boardOpen=false;$('result').classList.remove('show');
   $('seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-  $('pill').style.transform='translateX('+(i*100)+'%)';buildSet();
-  idx=mode==='exam'?0:restoreIdx();restoreAnswers();render();
+  $('pill').style.transform='translateX('+(i*100)+'%)';const wasRestore=examRestore;buildSet();examRestore=false;
+  idx=(mode==='exam'&&!wasRestore)?0:restoreIdx();restoreAnswers();
+  if(mode==='exam'&&submitted)showResult();
+  render();
 });
 function newExam(){examRestore=false;submitted=false;answers.exam={};savedPos.examAns={};
   savedPos.examSubmitted=false;examStart=null;savedPos.examStart=null;savedPos.examDur=null;
