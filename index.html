@@ -363,7 +363,7 @@ function showResult(){
   const right=QS.filter((q,i)=>answers.exam[i]===q.ans).length;
   const wrong=QS.map((q,i)=>answers.exam[i]===q.ans?null:q.n).filter(Boolean);
   $('result').innerHTML='<div>考试成绩</div><div class="score">'+right+' / '+QS.length+'</div>'
-    +(savedPos.examDur!=null?'<div>用时 '+fmtDur(savedPos.examDur)+'</div>':'')+'<div>'+(wrong.length?'错题原题号：'+wrong.join('、')+'，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="newExam()">换一套重考</button></div>';
+    +(savedPos.examDur!=null?'<div>用时 '+fmtDur(savedPos.examDur)+'</div>':'')+'<div>'+(wrong.length?'错 '+wrong.length+' 题，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="newExam()">换一套重考</button></div>';
   $('result').classList.add('show')}
 $('submit').onclick=async()=>{
   const left=QS.filter((_,i)=>!answers.exam[i]).length;
