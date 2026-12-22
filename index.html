@@ -172,7 +172,18 @@ window.addEventListener('pagehide',savePos);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')savePos()});
 const $=id=>document.getElementById(id);
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function buildSet(){
+let optCache={};
+function displayOpts(q){
+  if(mode!=='exam'||q.type.includes('判断'))return q.opts.map(o=>({k:o.k,t:o.t,dk:o.k}));
+  if(!optCache[q.n]){
+    const shuffled=shuffle(q.opts);
+    const pin=shuffled.filter(o=>o.t.includes('以上两种'));
+    const rest=shuffled.filter(o=>!o.t.includes('以上两种'));
+    optCache[q.n]=[...rest,...pin].map((o,i)=>({k:o.k,t:o.t,dk:'ABC'[i]}));
+  }
+  return optCache[q.n];
+}
+function buildSet(){optCache={};
   if(mode==='fav'){QS=QUESTIONS.filter(q=>favs.includes(q.n));return}
   if(mode==='practice'&&practiceFilter==='错题'){
     QS=QUESTIONS.filter(isWrong);return}
@@ -294,15 +305,15 @@ function render(){
   let h='<div class="cardhead"><div class="qtype">'+q.type+'</div><button class="favbtn'+(isFav?' on':'')+'" id="favBtn">'+(isFav?'★ 已收藏':'☆ 收藏')+'</button></div><p class="stem">'+fmtMath(q.stem)+'</p>';
   if(q.img)h+='<img src="'+q.img+'" alt="题目图片">';
   const showRight=mode==='memorize'||submitted||((mode==='practice'||mode==='fav'||mode==='exam')&&a);
-  q.opts.forEach(o=>{
+  displayOpts(q).forEach(o=>{
     let cls='opt';
     if(showRight&&o.k===q.ans)cls+=' right';
     else if(a===o.k&&showRight)cls+=' wrong';
     else if(a===o.k)cls+=' sel';
-    h+='<button class="'+cls+'" data-k="'+o.k+'"><span class="k">'+o.k+'</span><span>'+fmtMath(o.t)+'</span></button>';
+    h+='<button class="'+cls+'" data-k="'+o.k+'"><span class="k">'+o.dk+'</span><span>'+fmtMath(o.t)+'</span></button>';
   });
   const showExp=showRight&&!(mode==='exam'&&!submitted);
-  h+='<div class="exp'+(showExp?' show':'')+'"><b>正确答案：'+q.ans+'</b><br>'+highlightExp(q)+'</div>';
+  h+='<div class="exp'+(showExp?' show':'')+'"><b>正确答案：'+displayOpts(q).find(o=>o.k===q.ans).dk+'</b><br>'+highlightExp(q)+'</div>';
   $('card').innerHTML=h;
   $('card').querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(b.dataset.k));
   const fb=$('favBtn');if(fb)fb.onclick=()=>{
