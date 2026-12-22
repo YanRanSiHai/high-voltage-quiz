@@ -110,12 +110,21 @@ const HIDE_KEY='gaoya-hidden-v1';let hiddenQs=[];
 try{hiddenQs=JSON.parse(localStorage.getItem(HIDE_KEY)||'[]')}catch(e){}
 function saveHidden(){try{localStorage.setItem(HIDE_KEY,JSON.stringify(hiddenQs))}catch(e){}}
 const isHidden=q=>hiddenQs.includes(q.n);
+function replaceHiddenInExam(set){
+  const inSet=new Set(set.map(q=>q.n));
+  return set.map(q=>{
+    if(!isHidden(q))return q;
+    const pool=QUESTIONS.filter(x=>!isHidden(x)&&!inSet.has(x.n)&&x.type===q.type);
+    if(!pool.length)return q;
+    const r=pool[Math.floor(Math.random()*pool.length)];
+    inSet.delete(q.n);inSet.add(r.n);return r});
+}
 const ANS_KEY='gaoya-ans-v1';let savedAns={practice:{},fav:{},examWrong:{},examSeen:{},examWrongCount:{}};
 try{savedAns={...savedAns,...JSON.parse(localStorage.getItem(ANS_KEY)||'{}')}}catch(e){}
 function restoreAnswers(){
   if(mode==='exam'){answers.exam={};
     QS.forEach((q,i)=>{const k=savedPos.examAns[q.n];if(k)answers.exam[i]=k});return}
-  if(mode==='practice'&&(practiceFilter==='错题'||practiceFilter==='模拟错题')){answers.practice={};return}
+  if(mode==='practice'&&(practiceFilter==='错题'||practiceFilter==='模拟错题'||practiceFilter==='已隐藏')){answers.practice={};return}
   if(mode!=='practice'&&mode!=='fav')return;answers[mode]={};
   QS.forEach((q,i)=>{const k=(savedAns[mode]||{})[q.n];if(k)answers[mode][i]=k})}
 function isWrong(q){const k=(savedAns.practice||{})[q.n];return !!(k&&k!==q.ans)}
@@ -206,11 +215,13 @@ function buildSet(){optCache={};
     QS=QUESTIONS.filter(isWrong);return}
   if(mode==='practice'&&practiceFilter==='模拟错题'){
     QS=QUESTIONS.filter(isExamWrong);return}
+  if(mode==='practice'&&practiceFilter==='已隐藏'){
+    QS=QUESTIONS.filter(isHidden);return}
   if(mode==='practice'&&practiceFilter!=='全部'){
     QS=QUESTIONS.filter(q=>practiceFilter==='图片题'?q.img:q.type===practiceFilter);return}
   if(mode==='exam'&&examRestore){const byN=new Map(QUESTIONS.map(q=>[q.n,q]));
-    const set=savedPos.examSet.map(n=>byN.get(n)).filter(Boolean);
-    if(set.length){QS=set;return}}
+    let set=savedPos.examSet.map(n=>byN.get(n)).filter(Boolean);
+    if(set.length){if(!savedPos.examSubmitted)set=replaceHiddenInExam(set);QS=set;return}}
   if(mode!=='exam'||QUESTIONS.length<=EXAM_COUNT){QS=[...QUESTIONS];return}
   const isUnseen=q=>!((savedAns.examSeen||{})[q.n])&&!((savedAns.practice||{})[q.n]);
   const isWrongEver=q=>!!((savedAns.examWrong||{})[q.n])||((savedAns.examWrongCount||{})[q.n]>0)||isWrong(q);
@@ -279,7 +290,7 @@ function syncSeg(){$('seg').querySelectorAll('button').forEach((b,i)=>{const on=
   b.classList.toggle('on',on);if(on)$('pill').style.transform='translateX('+(i*100)+'%)'})}
 function render(){
   syncSeg();savePos();
-  if(!QS.length){$('card').innerHTML='<div class="empty">'+(mode==='fav'?'还没收藏题目，点题目右上角收藏':(mode==='practice'&&practiceFilter==='错题'?'还没错题，刷题答错的会自动进这里':(mode==='practice'&&practiceFilter==='模拟错题'?'还没模拟错题，模拟交卷答错的会自动进这里':'题目还没塞进来')))+'</div>';$('pos').textContent='0/0';$('barFill').style.width='0%';$('prev').disabled=true;$('next').disabled=true;$('next').textContent='下一题';$('submit').style.display='none';return}
+  if(!QS.length){$('card').innerHTML='<div class="empty">'+(mode==='fav'?'还没收藏题目，点题目右上角收藏':(mode==='practice'&&practiceFilter==='错题'?'还没错题，刷题答错的会自动进这里':(mode==='practice'&&practiceFilter==='模拟错题'?'还没模拟错题，模拟交卷答错的会自动进这里':(mode==='practice'&&practiceFilter==='已隐藏'?'还没隐藏题目，点题目右上角「不再出现」就会进这里':'题目还没塞进来'))))+'</div>';$('pos').textContent='0/0';$('barFill').style.width='0%';$('prev').disabled=true;$('next').disabled=true;$('next').textContent='下一题';$('submit').style.display='none';return}
   const q=QS[idx],a=answers[mode][idx];
   if(mode==='exam'&&optVisitQn!==q.n){delete optCache[q.n];optVisitQn=q.n}
   if(typeOpen){
@@ -304,12 +315,13 @@ function render(){
         +String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
       return '<div style="display:flex;justify-content:space-between;padding:12px 4px;border-bottom:1px solid #eee;font-size:15px"><span>'+ds+'</span><span>'+r.score+' / '+r.total+' 分</span><span>⏱ '+fmtDur(r.dur)+'</span></div>'}).join('');
     $('card').innerHTML='<div class="boardgrid" style="grid-template-columns:1fr 1fr">'
-      +'<button data-a="wrong" style="padding:18px 0;font-size:16px;grid-column:span 2">错题<br><span style="color:#888;font-size:14px">'+wc+' 题</span></button></div>'
+      +'<button data-a="wrong" style="padding:18px 0;font-size:16px">错题<br><span style="color:#888;font-size:14px">'+wc+' 题</span></button>'
+      +'<button data-a="hidden" style="padding:18px 0;font-size:16px">已隐藏<br><span style="color:#888;font-size:14px">'+hiddenQs.length+' 题</span></button></div>'
       +'<div style="margin-top:20px;font-size:16px;font-weight:600">模拟记录</div>'
       +(recs||'<div style="color:#888;padding:12px 4px;font-size:15px">还没模拟记录，交卷后自动记在这里</div>');
     $('card').querySelectorAll('button').forEach(b=>b.onclick=()=>{
       examMenuOpen=false;
-      if(b.dataset.a==='wrong'){mode='practice';practiceFilter='模拟错题';submitted=false;
+      if(b.dataset.a==='wrong'||b.dataset.a==='hidden'){mode='practice';practiceFilter=b.dataset.a==='wrong'?'模拟错题':'已隐藏';submitted=false;
         $('result').classList.remove('show');
         $('seg').querySelectorAll('button').forEach((x,i)=>{const on=x.dataset.m==='practice';
           x.classList.toggle('on',on);if(on)$('pill').style.transform='translateX('+(i*100)+'%)'});
@@ -359,8 +371,14 @@ function render(){
     if(mode==='fav'){buildSet();if(idx>=QS.length)idx=Math.max(0,QS.length-1)}
     render()};
   const hb=$('hideBtn');if(hb)hb.onclick=()=>{
-    if(hiddenQs.includes(q.n)){hiddenQs=hiddenQs.filter(n=>n!==q.n);saveHidden();render();return}
+    if(hiddenQs.includes(q.n)){hiddenQs=hiddenQs.filter(n=>n!==q.n);saveHidden();
+      if(mode==='practice'&&practiceFilter==='已隐藏'){buildSet();if(idx>=QS.length)idx=Math.max(0,QS.length-1)}
+      render();return}
     hiddenQs.push(q.n);saveHidden();
+    if(mode==='exam'&&!submitted){
+      const oldNs=QS.map(x=>x.n);QS=replaceHiddenInExam(QS);
+      QS.forEach((x,i)=>{if(x.n!==oldNs[i])delete answers.exam[i]});
+      savePos();render();return}
     if(idx<QS.length-1)go(1);else render()};
   $('prev').disabled=idx===0;$('next').disabled=idx===QS.length-1;
   $('next').textContent=idx===QS.length-1?'最后一题':'下一题';
@@ -396,7 +414,7 @@ $('bar').onclick=toggleBoard;
 let autoTimer=null;
 function pick(k){
   if(mode==='memorize'||submitted)return;
-  if((mode==='practice'||mode==='fav'||mode==='exam')&&answers[mode][idx]&&!(mode==='practice'&&(practiceFilter==='错题'||practiceFilter==='模拟错题')))return;
+  if((mode==='practice'||mode==='fav'||mode==='exam')&&answers[mode][idx]&&!(mode==='practice'&&(practiceFilter==='错题'||practiceFilter==='模拟错题'||practiceFilter==='已隐藏')))return;
   if(mode==='exam'&&!examStart){examStart=Date.now();savedPos.examStart=examStart}
   answers[mode][idx]=k;saveAnswer(QS[idx],k);render();
   clearTimeout(autoTimer);
