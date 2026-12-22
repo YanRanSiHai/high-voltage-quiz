@@ -114,7 +114,11 @@ function restoreAnswers(){
   QS.forEach((q,i)=>{const k=(savedAns[mode]||{})[q.n];if(k)answers[mode][i]=k})}
 function isWrong(q){const k=(savedAns.practice||{})[q.n];return !!(k&&k!==q.ans)}
 function isExamWrong(q){return !!((savedAns.examWrong||{})[q.n])}
-function saveAnswer(q,k){if(mode!=='practice'&&mode!=='fav')return;
+function saveAnswer(q,k){
+  if(mode==='exam'){savedAns.examWrong=savedAns.examWrong||{};
+    if(k!==q.ans)savedAns.examWrong[q.n]=1;else delete savedAns.examWrong[q.n];
+    try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}return}
+  if(mode!=='practice'&&mode!=='fav')return;
   if(mode==='practice'&&practiceFilter==='模拟错题'){savedAns.examWrong=savedAns.examWrong||{};
     savedAns.examWrongCount=savedAns.examWrongCount||{};
     if(k!==q.ans){savedAns.examWrong[q.n]=1;savedAns.examWrongCount[q.n]=(savedAns.examWrongCount[q.n]||0)+1}
@@ -129,9 +133,11 @@ savedPos.practiceByFilter=savedPos.practiceByFilter||{};
 savedPos.qn=savedPos.qn||{};savedPos.qn.practice=savedPos.qn.practice||{};
 savedPos.examSet=Array.isArray(savedPos.examSet)?savedPos.examSet:[];
 savedPos.examAns=savedPos.examAns||{};
-if(savedPos.examSubmitted&&savedPos.examAns){savedAns.examWrong=savedAns.examWrong||{};let mig=false;
-  QUESTIONS.forEach(q=>{const k=savedPos.examAns[q.n];if(k&&k!==q.ans&&!savedAns.examWrong[q.n]){savedAns.examWrong[q.n]=1;mig=true}});
-  if(mig)try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}}
+if(!savedAns.examWrongSyncV2){savedAns.examWrong=savedAns.examWrong||{};
+  QUESTIONS.forEach(q=>{const k=(savedPos.examAns||{})[q.n];if(!k)return;
+    if(k!==q.ans)savedAns.examWrong[q.n]=1;else delete savedAns.examWrong[q.n]});
+  savedAns.examWrongSyncV2=1;
+  try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}}
 savedAns.examSeen=savedAns.examSeen||{};savedAns.examWrongCount=savedAns.examWrongCount||{};
 Object.keys(savedAns.examWrong||{}).forEach(n=>{if(!savedAns.examWrongCount[n])savedAns.examWrongCount[n]=1;
   if(!savedAns.examSeen[n])savedAns.examSeen[n]=1});
@@ -297,7 +303,8 @@ function render(){
     else if(a===o.k)cls+=' sel';
     h+='<button class="'+cls+'" data-k="'+o.k+'"><span class="k">'+o.k+'</span><span>'+fmtMath(o.t)+'</span></button>';
   });
-  h+='<div class="exp'+(showRight?' show':'')+'"><b>正确答案：'+q.ans+'</b><br>'+highlightExp(q)+'</div>';
+  const showExp=showRight&&!(mode==='exam'&&!submitted);
+  h+='<div class="exp'+(showExp?' show':'')+'"><b>正确答案：'+q.ans+'</b><br>'+highlightExp(q)+'</div>';
   $('card').innerHTML=h;
   $('card').querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(b.dataset.k));
   const fb=$('favBtn');if(fb)fb.onclick=()=>{
@@ -324,11 +331,12 @@ function showConfirm(title,desc,okText,danger){
 function toggleBoard(){if(!QS.length)return;boardOpen=!boardOpen;render()}
 $('boardToggle').onclick=toggleBoard;
 $('clearBtn').onclick=async()=>{
-  if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录和刷到的位置，收藏的题目和记录都保留。','清空',true))return;
+  if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录和刷到的位置，收藏的题目和记录都保留。'+(mode==='exam'?'模拟会重新抽一套。':''),'清空',true))return;
   savedAns.practice={};savedAns.examWrong={};savedAns.examSeen={};savedAns.examWrongCount={};answers.practice={};answers.exam={};
   savedPos={...savedPos,practice:0,memorize:0,practiceFilter:'全部',practiceByFilter:{},
     qn:{...savedPos.qn,practice:{},memorize:null,exam:null},examSet:[],examAns:{},examSubmitted:false,examStart:null,examDur:null};examStart=null;
   practiceFilter='全部';if(mode==='practice'){buildSet();restoreAnswers()}
+  if(mode==='exam'){examRestore=false;buildSet()}
   if(mode!=='fav')idx=0;submitted=false;boardOpen=false;typeOpen=false;examMenuOpen=false;
   try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns));localStorage.setItem(POS_KEY,JSON.stringify(savedPos))}catch(e){}
   $('result').classList.remove('show');render();
@@ -344,7 +352,7 @@ function pick(k){
   const fromMode=mode,fromIdx=idx,fromN=QS[idx].n;
   autoTimer=setTimeout(()=>{
     if(mode===fromMode&&idx===fromIdx&&QS[idx]&&QS[idx].n===fromN)go(1);
-  },500);
+  },fromMode==='exam'?400:500);
 }
 function go(d,target){
   if(boardOpen||typeOpen||examMenuOpen||$('modalMask').classList.contains('show'))return;
