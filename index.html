@@ -226,7 +226,11 @@ function buildSet(){optCache={};
   };
   const judge=pickQuota(QUESTIONS.filter(q=>q.type.includes('判断')),EXAM_COUNT/2);
   const single=pickQuota(QUESTIONS.filter(q=>!q.type.includes('判断')),EXAM_COUNT/2);
-  QS=shuffle([...judge,...single]);
+  const all=[...judge,...single];
+  const wrongFirst=shuffle(all.filter(isWrongEver));
+  const unseenNext=shuffle(all.filter(q=>!isWrongEver(q)&&isUnseen(q)));
+  const restLast=shuffle(all.filter(q=>!isWrongEver(q)&&!isUnseen(q)));
+  QS=[...wrongFirst,...unseenNext,...restLast];
   examStart=null;savedPos.examStart=null;savedPos.examDur=null;
 }
 
