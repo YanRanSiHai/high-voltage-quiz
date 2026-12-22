@@ -104,7 +104,7 @@ const answers={exam:{},practice:{},memorize:{},fav:{}};
 const FAV_KEY='gaoya-fav-v1';let favs=[];
 try{favs=JSON.parse(localStorage.getItem(FAV_KEY)||'[]')}catch(e){}
 function saveFavs(){try{localStorage.setItem(FAV_KEY,JSON.stringify(favs))}catch(e){}}
-const ANS_KEY='gaoya-ans-v1';let savedAns={practice:{},fav:{},examWrong:{}};
+const ANS_KEY='gaoya-ans-v1';let savedAns={practice:{},fav:{},examWrong:{},examSeen:{},examWrongCount:{}};
 try{savedAns={...savedAns,...JSON.parse(localStorage.getItem(ANS_KEY)||'{}')}}catch(e){}
 function restoreAnswers(){
   if(mode==='exam'){answers.exam={};
@@ -116,7 +116,9 @@ function isWrong(q){const k=(savedAns.practice||{})[q.n];return !!(k&&k!==q.ans)
 function isExamWrong(q){return !!((savedAns.examWrong||{})[q.n])}
 function saveAnswer(q,k){if(mode!=='practice'&&mode!=='fav')return;
   if(mode==='practice'&&practiceFilter==='模拟错题'){savedAns.examWrong=savedAns.examWrong||{};
-    if(k!==q.ans)savedAns.examWrong[q.n]=1;else delete savedAns.examWrong[q.n];
+    savedAns.examWrongCount=savedAns.examWrongCount||{};
+    if(k!==q.ans){savedAns.examWrong[q.n]=1;savedAns.examWrongCount[q.n]=(savedAns.examWrongCount[q.n]||0)+1}
+    else{delete savedAns.examWrong[q.n];savedAns.examWrongCount[q.n]=Math.max(0,(savedAns.examWrongCount[q.n]||0)-1)}
     try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}return}
   savedAns[mode]=savedAns[mode]||{};savedAns[mode][q.n]=k;
   try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}}
@@ -130,6 +132,10 @@ savedPos.examAns=savedPos.examAns||{};
 if(savedPos.examSubmitted&&savedPos.examAns){savedAns.examWrong=savedAns.examWrong||{};let mig=false;
   QUESTIONS.forEach(q=>{const k=savedPos.examAns[q.n];if(k&&k!==q.ans&&!savedAns.examWrong[q.n]){savedAns.examWrong[q.n]=1;mig=true}});
   if(mig)try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}}
+savedAns.examSeen=savedAns.examSeen||{};savedAns.examWrongCount=savedAns.examWrongCount||{};
+Object.keys(savedAns.examWrong||{}).forEach(n=>{if(!savedAns.examWrongCount[n])savedAns.examWrongCount[n]=1;
+  if(!savedAns.examSeen[n])savedAns.examSeen[n]=1});
+if(savedPos.examSubmitted)savedPos.examSet.forEach(n=>{if(!savedAns.examSeen[n])savedAns.examSeen[n]=1});
 let examRestore=savedPos.mode==='exam'&&savedPos.examSet.length>0;
 let examStart=savedPos.examStart||null;
 const REC_KEY='gaoya-exam-records-v1';let examRecords=[];
@@ -174,9 +180,15 @@ function buildSet(){
     const set=savedPos.examSet.map(n=>byN.get(n)).filter(Boolean);
     if(set.length){QS=set;return}}
   if(mode!=='exam'||QUESTIONS.length<=EXAM_COUNT){QS=[...QUESTIONS];return}
-  const judge=shuffle(QUESTIONS.filter(q=>q.type.includes('判断')));
-  const single=shuffle(QUESTIONS.filter(q=>!q.type.includes('判断')));
-  QS=shuffle([...judge.slice(0,EXAM_COUNT/2),...single.slice(0,EXAM_COUNT/2)]);
+  const weight=q=>{const seen=(savedAns.examSeen||{})[q.n]||0;
+    const wrong=(savedAns.examWrongCount||{})[q.n]||0;
+    return 1+(seen?0:3)+wrong*8+(isWrong(q)?2:0)};
+  const pickWeighted=(pool,count)=>pool
+    .map(q=>({q,key:Math.pow(Math.random(),1/weight(q))}))
+    .sort((a,b)=>b.key-a.key).slice(0,count).map(x=>x.q);
+  const judge=pickWeighted(QUESTIONS.filter(q=>q.type.includes('判断')),EXAM_COUNT/2);
+  const single=pickWeighted(QUESTIONS.filter(q=>!q.type.includes('判断')),EXAM_COUNT/2);
+  QS=shuffle([...judge,...single]);
   examStart=null;savedPos.examStart=null;savedPos.examDur=null;
 }
 
@@ -313,7 +325,7 @@ function toggleBoard(){if(!QS.length)return;boardOpen=!boardOpen;render()}
 $('boardToggle').onclick=toggleBoard;
 $('clearBtn').onclick=async()=>{
   if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录和刷到的位置，收藏的题目和记录都保留。','清空',true))return;
-  savedAns.practice={};savedAns.examWrong={};answers.practice={};answers.exam={};
+  savedAns.practice={};savedAns.examWrong={};savedAns.examSeen={};savedAns.examWrongCount={};answers.practice={};answers.exam={};
   savedPos={...savedPos,practice:0,memorize:0,practiceFilter:'全部',practiceByFilter:{},
     qn:{...savedPos.qn,practice:{},memorize:null,exam:null},examSet:[],examAns:{},examSubmitted:false,examStart:null,examDur:null};examStart=null;
   practiceFilter='全部';if(mode==='practice'){buildSet();restoreAnswers()}
@@ -368,9 +380,14 @@ function showResult(){
 $('submit').onclick=async()=>{
   const left=QS.filter((_,i)=>!answers.exam[i]).length;
   if(left&&!await showConfirm('还有 '+left+' 题没答','确定交卷吗？','交卷',false))return;
-  savedAns.examWrong=savedAns.examWrong||{};
-  QS.forEach((q,i)=>{const k=answers.exam[i];if(!k)return;
-    if(k!==q.ans)savedAns.examWrong[q.n]=1;else delete savedAns.examWrong[q.n]});
+  savedAns.examWrong=savedAns.examWrong||{};savedAns.examSeen=savedAns.examSeen||{};
+  savedAns.examWrongCount=savedAns.examWrongCount||{};
+  QS.forEach((q,i)=>{savedAns.examSeen[q.n]=(savedAns.examSeen[q.n]||0)+1;
+    const k=answers.exam[i];if(!k)return;
+    if(k!==q.ans){savedAns.examWrong[q.n]=1;
+      savedAns.examWrongCount[q.n]=(savedAns.examWrongCount[q.n]||0)+1}
+    else{delete savedAns.examWrong[q.n];
+      savedAns.examWrongCount[q.n]=Math.max(0,(savedAns.examWrongCount[q.n]||0)-1)}});
   try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns))}catch(e){}
   const dur=examStart?Math.round((Date.now()-examStart)/1000):0;savedPos.examDur=dur;
   const right=QS.filter((q,i)=>answers.exam[i]===q.ans).length;
