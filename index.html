@@ -261,7 +261,7 @@ function render(){
     $('card').innerHTML='<div class="boardgrid">'+QS.map((qq,i)=>{
       let c='';const ai=answers[mode][i];
       if(ai)c='done';
-      if((submitted||mode==='practice'||mode==='fav')&&ai)c=ai===qq.ans?'good':'bad';
+      if((submitted||mode==='practice'||mode==='fav'||mode==='exam')&&ai)c=ai===qq.ans?'good':'bad';
       if(i===idx)c+=' cur';
       return '<button class="'+c+'" data-i="'+i+'">'+(mode==='exam'?i+1:qq.n)+'</button>'}).join('')+'</div>';
     $('card').querySelectorAll('.boardgrid button').forEach(b=>b.onclick=()=>{
@@ -315,9 +315,9 @@ $('clearBtn').onclick=async()=>{
   if(!await showConfirm('确定清空答题记录吗？','只清刷题、错题的答题记录和刷到的位置，收藏的题目和记录都保留。','清空',true))return;
   savedAns.practice={};savedAns.examWrong={};answers.practice={};answers.exam={};
   savedPos={...savedPos,practice:0,memorize:0,practiceFilter:'全部',practiceByFilter:{},
-    qn:{...savedPos.qn,practice:{},memorize:null,exam:null},examSet:[],examAns:{},examSubmitted:false};
+    qn:{...savedPos.qn,practice:{},memorize:null,exam:null},examSet:[],examAns:{},examSubmitted:false,examStart:null,examDur:null};examStart=null;
   practiceFilter='全部';if(mode==='practice'){buildSet();restoreAnswers()}
-  if(mode!=='fav')idx=0;submitted=false;boardOpen=false;typeOpen=false;
+  if(mode!=='fav')idx=0;submitted=false;boardOpen=false;typeOpen=false;examMenuOpen=false;
   try{localStorage.setItem(ANS_KEY,JSON.stringify(savedAns));localStorage.setItem(POS_KEY,JSON.stringify(savedPos))}catch(e){}
   $('result').classList.remove('show');render();
 };
@@ -355,11 +355,15 @@ $('seg').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
   $('pill').style.transform='translateX('+(i*100)+'%)';buildSet();
   idx=mode==='exam'?0:restoreIdx();restoreAnswers();render();
 });
+function newExam(){examRestore=false;submitted=false;answers.exam={};savedPos.examAns={};
+  savedPos.examSubmitted=false;examStart=null;savedPos.examStart=null;savedPos.examDur=null;
+  boardOpen=false;examMenuOpen=false;$('result').classList.remove('show');
+  buildSet();idx=0;render();window.scrollTo({top:0,behavior:'smooth'})}
 function showResult(){
   const right=QS.filter((q,i)=>answers.exam[i]===q.ans).length;
   const wrong=QS.map((q,i)=>answers.exam[i]===q.ans?null:q.n).filter(Boolean);
   $('result').innerHTML='<div>考试成绩</div><div class="score">'+right+' / '+QS.length+'</div>'
-    +(savedPos.examDur!=null?'<div>用时 '+fmtDur(savedPos.examDur)+'</div>':'')+'<div>'+(wrong.length?'错题原题号：'+wrong.join('、')+'，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="location.reload()">换一套重考</button></div>';
+    +(savedPos.examDur!=null?'<div>用时 '+fmtDur(savedPos.examDur)+'</div>':'')+'<div>'+(wrong.length?'错题原题号：'+wrong.join('、')+'，横滑逐题看答案解析':'全部答对')+'</div><div class="nav"><button class="primary" onclick="newExam()">换一套重考</button></div>';
   $('result').classList.add('show')}
 $('submit').onclick=async()=>{
   const left=QS.filter((_,i)=>!answers.exam[i]).length;
